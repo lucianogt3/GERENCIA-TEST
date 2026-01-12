@@ -16,7 +16,7 @@
   <div class="sector-grid">
     {% for scale in existing_scales %}
       <a class="sector-card"
-         href="{{ url_for('nursing_ui.editor_view', ano=ano, mes=mes, sector_id=scale.sector_id) }}">
+          href="{{ url_for('nursing_ui.editor_view', ano=ano, mes=mes, sector_id=scale.sector_id) }}">
         <div class="sector-card-top">
           <div class="sector-icon">🏥</div>
           <div>
@@ -43,6 +43,8 @@
 
 <div id="createModal" class="modal-overlay" style="display:none;">
   <form class="modal-box" action="{{ url_for('nursing_ui.create_scale_action') }}" method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
     <h3>Nova escala • {{ month_label }}</h3>
 
     <input type="hidden" name="ano" value="{{ ano }}">

@@ -13,7 +13,7 @@ from ...models import (
     NursingMonthlySchedule, NursingMonthlyMember, NursingMonthlyCell, NursingDailyOverride
 )
 
-bp = Blueprint("nursing_api", __name__, url_prefix="/api/nursing")
+bp = Blueprint("scales", __name__, url_prefix="/scales")
 
 # Status vÃ¡lidos para o override diÃ¡rio
 DAY_STATUS = {

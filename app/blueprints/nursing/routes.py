@@ -4,9 +4,7 @@ import calendar
 from datetime import date
 from typing import Any, Dict, List
 
-from flask import (
-    Blueprint, render_template, request, redirect, url_for, flash, abort
-)
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
 
 from app.extensions import db
@@ -18,9 +16,9 @@ from app.models import (
     NursingMonthlyCell,
 )
 
-bp = Blueprint("nursing_ui", __name__, url_prefix="/nursing")
-
-
+# Mude de "nursing_ui" para "nursing_api"
+# app/blueprints/nursing/routes.py
+bp = Blueprint("nursing", __name__, url_prefix="/nursing")
 # =========================
 # Helpers / Permissão
 # =========================
@@ -36,23 +34,22 @@ def month_name(m: int) -> str:
         return ""
     return MONTHS_PT[m - 1] if 1 <= m <= 12 else ""
 
-
 @bp.app_context_processor
 def inject_globals():
-    # deixa disponível no Jinja: {{ month_name(mes) }}
-    return {"month_name": month_name}
-
+    # disponível no Jinja: {{ month_name(mes) }} e {{ current_year }}
+    return {
+        "month_name": month_name,
+        "current_year": date.today().year,
+    }
 
 def _require_manager():
     if getattr(current_user, "role", "") not in ("manager", "admin"):
         abort(403)
 
-
 def _month_nav(ano: int, mes: int):
     prev_ano, prev_mes = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
     next_ano, next_mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
     return prev_ano, prev_mes, next_ano, next_mes
-
 
 def _build_days(ano: int, mes: int) -> List[Dict[str, Any]]:
     last_day = calendar.monthrange(ano, mes)[1]
@@ -61,7 +58,6 @@ def _build_days(ano: int, mes: int) -> List[Dict[str, Any]]:
         wd = date(ano, mes, d).weekday()  # 0 seg ... 6 dom
         out.append({"day": d, "is_weekend": wd >= 5})
     return out
-
 
 # =========================
 # NÍVEL 1: Ano (cards de meses)
@@ -89,7 +85,6 @@ def year_view():
         months_list=months_list,
     )
 
-
 # =========================
 # NÍVEL 2: Mês (cards de setores com escala)
 # =========================
@@ -98,7 +93,6 @@ def year_view():
 def month_details(ano: int, mes: int):
     _require_manager()
 
-    # escalas já criadas no mês
     schedules = (
         NursingMonthlySchedule.query
         .filter_by(year=ano, month=mes)
@@ -122,7 +116,6 @@ def month_details(ano: int, mes: int):
             "is_published": (s.status == "published"),
         })
 
-    # setores disponíveis (ainda sem escala no mês)
     all_sectors = Sector.query.filter_by(active=True).order_by(Sector.name.asc()).all()
     available_sectors = [{"id": sec.id, "name": sec.name} for sec in all_sectors if sec.id not in used_sector_ids]
 
@@ -135,7 +128,6 @@ def month_details(ano: int, mes: int):
         existing_scales=existing_scales,
         available_sectors=available_sectors,
     )
-
 
 # =========================
 # Ação: criar a escala (cria o card)
@@ -153,7 +145,6 @@ def create_scale_action():
         flash("Dados inválidos para criar escala.", "danger")
         return redirect(url_for("nursing_ui.year_view", ano=ano or date.today().year))
 
-    # não duplica
     exists = NursingMonthlySchedule.query.filter_by(sector_id=sector_id, year=ano, month=mes).first()
     if exists:
         flash("Esse setor já tem escala nesse mês.", "warning")
@@ -172,7 +163,6 @@ def create_scale_action():
     flash("Escala criada! Clique no card para editar.", "success")
     return redirect(url_for("nursing_ui.month_details", ano=ano, mes=mes))
 
-
 # =========================
 # NÍVEL 3: Editor (tabela mensal)
 # =========================
@@ -190,7 +180,6 @@ def editor_view(ano: int, mes: int, sector_id: int):
     days = _build_days(ano, mes)
     prev_ano, prev_mes, next_ano, next_mes = _month_nav(ano, mes)
 
-    # linhas (membros)
     members = NursingMonthlyMember.query.filter_by(schedule_id=sched.id, active=True).all()
 
     q = (request.args.get("q") or "").strip().lower()
@@ -215,7 +204,6 @@ def editor_view(ano: int, mes: int, sector_id: int):
             "turno": getattr(u, "turno", None),
         })
 
-    # células -> map simples user_id/dia -> código
     cell_map: Dict[int, Dict[int, str]] = {}
     cells = NursingMonthlyCell.query.filter_by(schedule_id=sched.id).all()
     for c in cells:
@@ -243,26 +231,18 @@ def editor_view(ano: int, mes: int, sector_id: int):
         schedule_id=sched.id,
         status=sched.status,
     )
-@bp.route("/daily")
+
+# =========================
+# Escala diária (UI)
+# =========================
+@bp.get("/daily")
 @login_required
 def daily():
-    """Página da escala diária"""
-    # Lógica para a escala diária, por exemplo, para hoje
+    _require_manager()
     today = date.today()
-    # Talvez você queira redirecionar para uma página específica ou renderizar um template
     return render_template("nursing/daily.html", current_date=today)
 
-# Se quiser manter o endpoint daily_page por enquanto, pode adicionar um alias:
-@bp.route("/daily-page")
+@bp.get("/daily-page")
 @login_required
 def daily_page():
-    """Alias para a página diária"""
-    return redirect(url_for('nursing_ui.daily'))
-
-@bp.app_context_processor
-def inject_globals():
-    from datetime import date
-    return {
-        "month_name": month_name,
-        "current_year": date.today().year
-    }
+    return redirect(url_for("nursing_ui.daily"))

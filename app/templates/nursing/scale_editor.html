@@ -17,7 +17,12 @@
 
     <div class="head-actions">
       <button class="btn" type="button" disabled title="Em breve">⬇ Exportar PDF</button>
-      <button class="btn primary" type="button" disabled title="Em breve">＋ Novo Plantão</button>
+
+      {% if status == "published" %}
+        <button class="btn primary" type="button" disabled title="Escala publicada (travada)">🔒 Publicada</button>
+      {% else %}
+        <button class="btn primary" type="button" onclick="openMembersModal()">＋ Adicionar profissionais</button>
+      {% endif %}
     </div>
   </div>
 
@@ -56,7 +61,14 @@
         <tbody>
           {% if not professionals %}
             <tr>
-              <td class="empty" colspan="{{ (days|length) + 1 }}">Nenhum profissional encontrado.</td>
+              <td class="empty" colspan="{{ (days|length) + 1 }}">
+                Nenhum profissional encontrado.
+                {% if status != "published" %}
+                  <div class="muted" style="margin-top:6px;">
+                    Clique em <strong>“Adicionar profissionais”</strong> para incluir colaboradores nesta escala.
+                  </div>
+                {% endif %}
+              </td>
             </tr>
           {% else %}
             {% for p in professionals %}
@@ -101,4 +113,93 @@
   </div>
 
 </div>
+
+{# ===========================
+   MODAL: adicionar profissionais (ATUALIZADO)
+   =========================== #}
+<div id="membersModal" class="modal-overlay" style="display:none;">
+  <form class="modal-box"
+        method="POST"
+        action="{{ url_for('nursing_ui.add_members_action', ano=ano, mes=mes, sector_id=active_sector_id) }}">
+
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <h3>Adicionar profissionais • {{ month_name(mes) }} {{ ano }}</h3>
+    <div class="muted" style="margin-bottom:10px;">
+      Nota: O cargo será puxado do cadastro. Se o profissional já estiver em outro setor neste mês, ele será movido para cá automaticamente.
+    </div>
+
+    <div class="form-group">
+      <label>Buscar colaborador</label>
+      <input id="membersSearch"
+             class="input"
+             type="search"
+             placeholder="Digite nome ou matrícula..."
+             oninput="filterMembersList(this.value)">
+    </div>
+
+    <div style="max-height: 320px; overflow:auto; border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:10px;">
+      {% for u in candidates %}
+        <label class="check-row member-item"
+               style="display:flex; gap:10px; align-items:flex-start; padding:10px; border-radius:10px; cursor:pointer;"
+               data-hay="{{ (u.nome ~ ' ' ~ (u.matricula or ''))|lower }}">
+          
+          <input type="checkbox" name="user_ids" value="{{ u.id }}" style="margin-top:4px;">
+          
+          <span style="display:flex; flex-direction:column; flex:1;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>{{ u.nome }}</strong>
+            </div>
+            <span class="muted">
+                Matrícula: {{ u.matricula or "—" }} 
+                {% if u.role %} • {{ u.role|capitalize }}{% endif %}
+                {% if u.turno %} • {{ u.turno }}{% endif %}
+            </span>
+          </span>
+        </label>
+      {% endfor %}
+
+      {% if not candidates %}
+        <div class="muted" style="padding:20px; text-align:center;">Nenhum colaborador disponível para vinculação.</div>
+      {% endif %}
+    </div>
+
+    <div class="modal-actions" style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
+      <button type="button" class="btn secondary" onclick="closeMembersModal()">Cancelar</button>
+      <button type="submit" class="btn primary">Vincular e Salvar</button>
+    </div>
+  </form>
+</div>
+
+<script>
+  function openMembersModal(){
+    document.getElementById('membersModal').style.display='flex';
+    const inp = document.getElementById('membersSearch');
+    if (inp) { 
+        inp.value=''; 
+        filterMembersList(''); 
+        inp.focus(); 
+    }
+  }
+
+  function closeMembersModal(){
+    document.getElementById('membersModal').style.display='none';
+  }
+
+  // Função para filtrar a lista de colaboradores em tempo real dentro do modal
+  function filterMembersList(q){
+    q = (q || '').toLowerCase().trim();
+    const items = document.querySelectorAll('.member-item');
+    
+    items.forEach(el => {
+      const hay = el.getAttribute('data-hay') || '';
+      if (!q || hay.includes(q)) {
+        el.style.display = 'flex';
+      } else {
+        el.style.display = 'none';
+      }
+    });
+  }
+</script>
+
 {% endblock %}
